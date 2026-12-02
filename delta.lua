@@ -1,6 +1,6 @@
 -- Delta Executor - SINGLE LOAD
--- Load this in Delta. It fetches both server + client modules and injects them.
--- Server code runs in ServerScriptService, client code in StarterPlayerScripts.
+-- Load this in Delta mid-session. Fetches server + client modules and forces
+-- immediate execution (does not wait for a rejoin or place reload).
 
 local BASE = "https://raw.githubusercontent.com/ZeroXinvictus/roblox-egg-steal-full/main"
 
@@ -12,23 +12,39 @@ if not serverSrc or not clientSrc then
     return
 end
 
-local serverFolder = Instance.new("Folder")
-serverFolder.Name = "EggStealServer"
-serverFolder.Parent = game:GetService("ServerScriptService")
+local function CompileAndRun(src, label, targetService)
+    local chunk, err = loadstring(src, label)
+    if not chunk then
+        print("[EGG] " .. label .. " compile error: " .. tostring(err))
+        return false
+    end
 
-local serverScript = Instance.new("Script")
-serverScript.Name = "EggStealServerMain"
-serverScript.Source = serverSrc
-serverScript.Parent = serverFolder
+    local holder = Instance.new("Script")
+    holder.Name = label .. "Holder"
+    holder.Source = src
+    holder.Parent = targetService
 
-local clientFolder = Instance.new("Folder")
-clientFolder.Name = "EggStealClient"
-clientFolder.Parent = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+    chunk()
+    holder:Destroy()
+    return true
+end
 
-local clientScript = Instance.new("LocalScript")
-clientScript.Name = "EggStealClientMain"
-clientScript.Source = clientSrc
-clientScript.Parent = clientFolder
+local okServer = CompileAndRun(serverSrc, "EggStealServer", game:GetService("ServerScriptService"))
 
-print("[EGG] injected server + client scripts")
-print("[EGG] game should start. If not, reload the place.")
+local Players = game:GetService("Players")
+local localPlayer = Players.LocalPlayer
+if localPlayer and localPlayer.Parent then
+    local playerGui = localPlayer:WaitForChild("PlayerGui")
+    local clientScript = Instance.new("LocalScript")
+    clientScript.Name = "EggStealClientMain"
+    clientScript.Source = clientSrc
+    clientScript.Parent = playerGui
+
+    print("[EGG] client HUD injected into " .. localPlayer.Name .. "'s PlayerGui")
+end
+
+if okServer then
+    print("[EGG] server logic running. Game is live.")
+else
+    print("[EGG] server failed to start, check output above")
+end
